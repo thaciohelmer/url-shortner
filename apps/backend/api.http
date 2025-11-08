@@ -1,0 +1,17 @@
+@BASE_URL=http://localhost:3000/api/v1
+
+
+###
+
+POST {{BASE_URL}}/shorten
+Content-Type: application/json
+
+{
+    "url": "https://bun.com/docs"
+}
+
+###
+
+GET {{BASE_URL}}/pQyt
+
+###

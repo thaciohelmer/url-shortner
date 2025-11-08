@@ -1,0 +1,44 @@
+FROM oven/bun:latest AS base
+
+ARG VITE_API_URL
+
+ENV VITE_API_URL=$VITE_API_URL
+
+WORKDIR /usr/src/app
+
+FROM base AS workspace
+
+COPY package.json ./
+COPY packages/core/package.json ./packages/core/
+COPY apps/frontend/package.json ./apps/frontend/
+
+FROM workspace AS install
+
+RUN bun install --frozen-lockfile
+
+FROM base AS build
+
+COPY --from=install /usr/src/app/node_modules /usr/src/app/node_modules
+COPY --from=install /usr/src/app/apps/frontend/node_modules /usr/src/app/apps/frontend/node_modules
+COPY --from=install /usr/src/app/packages/core/node_modules /usr/src/app/packages/core/node_modules
+COPY apps/frontend ./apps/frontend
+COPY packages/core ./packages/core
+
+WORKDIR /usr/src/app/apps/frontend
+
+RUN bun run build
+
+FROM nginx:stable-alpine AS release
+
+EXPOSE 80
+
+RUN rm /etc/nginx/conf.d/default.conf
+
+COPY nginx/frontend.conf /etc/nginx/conf.d/default.conf
+
+COPY --from=build /usr/src/app/apps/frontend/dist /usr/share/nginx/html
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -q --spider http://localhost/ || exit 1
+
+CMD ["nginx", "-g", "daemon off;"]

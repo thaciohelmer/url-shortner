@@ -1,0 +1,109 @@
+name: url-shortner
+
+services:
+  database:
+    image: cassandra:5.0
+    container_name: url-shortner-database
+    restart: unless-stopped
+    ports:
+      - "9042:9042"
+    env_file: .env.cassandra
+    volumes:
+      - database-data:/var/lib/cassandra
+    healthcheck:
+      test: [ "CMD", "cqlsh", "-e", "describe cluster" ]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+    networks:
+      - url-shortner-network
+
+  cache:
+    image: redis:7.2
+    container_name: url-shortner-cache
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: [ "redis-server", "--appendonly", "yes" ]
+    volumes:
+      - cache-data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - url-shortner-network
+
+  proxy:
+    image: nginx:alpine
+    container_name: url-shortner-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    networks:
+      - url-shortner-network
+    depends_on:
+      - backend
+      - frontend
+
+  backend:
+    image: url-shortner-backend:latest
+    container_name: url-shortner-backend
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    expose:
+      - 3000
+    env_file: .env.backend
+    networks:
+      - url-shortner-network
+    healthcheck:
+      test: [ "CMD", "curl", "-fs", "http://localhost:3000/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+
+  frontend:
+    image: url-shortner-frontend:latest
+    container_name: url-shortner-frontend
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        - VITE_API_URL=/api
+    expose:
+      - 80
+    networks:
+      - url-shortner-network
+    healthcheck:
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  database-data:
+    name: url-shortner-database-data
+  cache-data:
+    name: url-shortner-cache-data
+
+networks:
+  url-shortner-network:
+    name: url-shortner-network
+    driver: bridge

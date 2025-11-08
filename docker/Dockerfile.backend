@@ -1,0 +1,40 @@
+FROM oven/bun:latest AS base
+
+WORKDIR /usr/src/app
+
+FROM base AS workspace
+
+COPY package.json ./
+COPY packages/core/package.json ./packages/core/
+COPY apps/backend/package.json ./apps/backend/
+
+FROM workspace AS install
+
+RUN bun install --frozen-lockfile --production
+
+FROM base AS build
+
+COPY --from=install /usr/src/app/node_modules /usr/src/app/node_modules
+COPY --from=install /usr/src/app/apps/backend/node_modules /usr/src/app/apps/backend/node_modules
+COPY --from=install /usr/src/app/packages/core/node_modules /usr/src/app/packages/core/node_modules
+COPY apps/backend ./apps/backend
+COPY packages/core ./packages/core
+
+WORKDIR /usr/src/app/apps/backend
+
+RUN bun run build
+
+FROM base AS release
+
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /usr/src/app/apps/backend/dist ./dist
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -fs http://localhost:3000/health || exit 1
+
+USER bun
+
+ENTRYPOINT [ "bun", "run", "dist/server.js" ]

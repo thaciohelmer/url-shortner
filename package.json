@@ -1,0 +1,17 @@
+{
+  "name": "url-shortner",
+  "private": true,
+  "scripts": {
+    "dev": "bun run --filter=\"@url-shortner/web-*\" dev",
+    "docker:build:backend": "docker compose --progress=plain build backend",
+    "docker:build:frontend": "docker compose --progress=plain build frontend",
+    "deploy": "docker compose up -d --remove-orphans"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "dependencies": {
+    "@vueuse/shared": "^14.0.0"
+  }
+}
